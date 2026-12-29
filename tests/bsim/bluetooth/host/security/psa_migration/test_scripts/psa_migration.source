@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Copyright (c) 2026 Nordic Semiconductor ASA
+# SPDX-License-Identifier: Apache-2.0
+
+# Boots the devices three times on the same flash:
+#  1. The bonds are stored in the format of the host version without PSA keys.
+#  2. The current host migrates the bonds and encrypts the links with them.
+#  3. The current host boots with the bonds that are already migrated.
+#
+# Arguments, to be set by the script that sources this one:
+#  scenario: name of the scenario, which is the prefix of the test IDs
+#  exe_conf: the build, "prj_conf" or "overlay-privacy_conf"
+
+source ${ZEPHYR_BASE}/tests/bsim/sh_common.source
+
+: "${scenario:?}"
+: "${exe_conf:?}"
+
+test_exe="bs_${BOARD_TS}_tests_bsim_bluetooth_host_security_psa_migration_${exe_conf}"
+simulation_id="${BOARD_TS}_psa_migration_${scenario}_${exe_conf}"
+verbosity_level=2
+central_flash="${simulation_id}_central.log.bin"
+peripheral_flash="${simulation_id}_peripheral.log.bin"
+
+cd ${BSIM_OUT_PATH}/bin
+
+# Leftovers of a previous run that failed would be taken as the stored bonds
+rm -f "${central_flash}" "${peripheral_flash}"
+
+phy_args="$@"
+
+# Runs one boot of both devices. $1: boot number, $2: "seed" or "run" test ID stage, $3: extra
+# arguments of the devices.
+run_boot() {
+  local boot="$1"
+  local stage="$2"
+  local flash_args="$3"
+  local boot_id="${simulation_id}_${boot}"
+
+  Execute "./${test_exe}" \
+    -v=${verbosity_level} -s="${boot_id}" -d=0 \
+    -testid="${scenario}_central_${stage}" -RealEncryption=1 \
+    -flash="${central_flash}" ${flash_args}
+
+  Execute "./${test_exe}" \
+    -v=${verbosity_level} -s="${boot_id}" -d=1 \
+    -testid="${scenario}_peripheral_${stage}" -RealEncryption=1 \
+    -flash="${peripheral_flash}" ${flash_args}
+
+  Execute ./bs_2G4_phy_v1 -v=${verbosity_level} -s="${boot_id}" \
+    -D=2 -sim_length=30e6 ${phy_args}
+
+  wait_for_background_jobs
+}
+
+run_boot 1 seed ""
+run_boot 2 run ""
+run_boot 3 run "-flash_rm"

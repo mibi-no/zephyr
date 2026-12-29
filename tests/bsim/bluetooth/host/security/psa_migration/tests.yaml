@@ -1,0 +1,24 @@
+common:
+  tags:
+    - bluetooth
+  depends_on: bsim
+  platform_allow:
+    - nrf52_bsim/native
+  harness: bsim
+
+tests:
+  bluetooth.host.security.psa_migration:
+    harness_config:
+      fixture: bsim_multi_test
+      bsim_exe_name: tests_bsim_bluetooth_host_security_psa_migration_prj_conf
+      tests_scripts:
+        - test_scripts/psa_migration_single.sh
+        - test_scripts/psa_migration_multi_id.sh
+  bluetooth.host.security.psa_migration_privacy:
+    harness_config:
+      fixture: bsim_multi_test
+      bsim_exe_name: tests_bsim_bluetooth_host_security_psa_migration_overlay-privacy_conf
+      tests_scripts:
+        - test_scripts/psa_migration_irk.sh
+    extra_args:
+      EXTRA_CONF_FILE=overlay-privacy.conf
